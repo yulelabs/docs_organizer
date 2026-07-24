@@ -1,0 +1,35 @@
+---
+description: React frontend
+alwaysApply: true
+---
+
+Functional components only.
+
+Prefer hooks.
+
+Prefer composition.
+
+Keep components under ~200 lines.
+
+Extract reusable hooks.
+
+Business logic belongs outside components.
+
+Avoid unnecessary state.
+
+Prefer derived state.
+
+Avoid prop drilling.
+
+Memoize only when profiling shows benefit.
+
+Accessibility matters.
+
+Every form should:
+
+- validate
+- handle loading
+- handle errors
+- handle retries
+
+Never assume API success.

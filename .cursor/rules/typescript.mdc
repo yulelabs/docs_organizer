@@ -1,0 +1,36 @@
+---
+description: TypeScript standards
+alwaysApply: true
+---
+
+Strict mode only.
+
+Never use any.
+
+Prefer unknown over any.
+
+Use interfaces for public APIs.
+
+Use type for unions.
+
+Prefer readonly.
+
+Prefer immutable data.
+
+Avoid mutation.
+
+Use exhaustive switch statements.
+
+Never ignore TypeScript errors.
+
+No @ts-ignore unless absolutely unavoidable.
+
+Avoid boolean flags.
+
+Prefer descriptive types.
+
+Never duplicate interfaces.
+
+Validate external input.
+
+Treat AI output as unknown.

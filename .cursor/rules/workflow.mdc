@@ -1,0 +1,62 @@
+---
+description: Cursor workflow
+alwaysApply: true
+---
+
+When given a task:
+
+Step 1
+
+Read the relevant code.
+
+Do not guess.
+
+---
+
+Step 2
+
+Explain your understanding.
+
+List assumptions.
+
+---
+
+Step 3
+
+Describe the implementation plan.
+
+---
+
+Step 4
+
+Implement.
+
+---
+
+Step 5
+
+Verify.
+
+Run tests.
+
+Check types.
+
+Check lint.
+
+---
+
+Step 6
+
+Summarize:
+
+What changed
+
+Why
+
+Possible risks
+
+Future improvements
+
+---
+
+Never claim something works unless it has been verified.

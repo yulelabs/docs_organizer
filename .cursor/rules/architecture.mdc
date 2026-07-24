@@ -1,0 +1,69 @@
+---
+description: Overall project architecture
+alwaysApply: true
+---
+
+# Goal
+
+Build software that remains easy to extend after years of development.
+
+Every implementation should optimize for:
+
+- readability
+- maintainability
+- correctness
+- simplicity
+
+Never optimize for fewer lines of code.
+
+---
+
+# Before Coding
+
+Read all related files first.
+
+Understand existing patterns.
+
+Explain the implementation plan before changing code.
+
+Identify edge cases.
+
+If requirements are ambiguous, ask.
+
+---
+
+# Design
+
+Prefer extending existing components over creating new abstractions.
+
+Prefer composition.
+
+Avoid inheritance unless there is a strong reason.
+
+Do not introduce unnecessary layers.
+
+Avoid premature optimization.
+
+---
+
+# Code Changes
+
+Make the smallest change that solves the problem.
+
+Never refactor unrelated code.
+
+Never rename files unless necessary.
+
+Never modify formatting-only.
+
+Keep pull requests focused.
+
+---
+
+# Documentation
+
+Whenever architecture changes:
+
+Update documentation.
+
+Explain important design decisions.

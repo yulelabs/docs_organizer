@@ -1,0 +1,44 @@
+---
+description: Node backend
+alwaysApply: true
+---
+
+Business logic must never depend on Express/Fastify APIs.
+
+Structure:
+
+routes
+
+controllers
+
+services
+
+repositories
+
+utils
+
+Controllers should:
+
+- validate input
+- call services
+- return responses
+
+Nothing else.
+
+Never place business logic in routes.
+
+Use async everywhere.
+
+Never block the event loop.
+
+Prefer streaming for files.
+
+Large uploads must never load entirely into memory.
+
+Every filesystem operation must handle:
+
+- missing files
+- permission errors
+- corruption
+
+Always cleanup temporary files.
