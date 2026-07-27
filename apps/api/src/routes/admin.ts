@@ -13,24 +13,26 @@ import {
   updateUserDetails,
 } from "../db/users.js";
 import {
-  createTeam,
-  deleteTeam,
-  getTeam,
-  listTeams,
-  setTeamMembers,
-  updateTeam,
-} from "../db/teams.js";
+  createClient,
+  getClient,
+  listClientEmployees,
+  listClients,
+  setClientEmployees,
+  setClientUser,
+  updateClient,
+} from "../repositories/clientRepository.js";
 import {
   requireAuth,
-  requireSuperUser,
+  requireOfficeAdmin,
   type AuthedRequest,
 } from "../middleware/auth.js";
+import { listAuditEvents } from "../repositories/auditRepository.js";
 
 export const adminRouter = Router();
 
-adminRouter.use(requireAuth, requireSuperUser);
+adminRouter.use(requireAuth, requireOfficeAdmin);
 
-const roleSlugSchema = z.enum(["user", "super_user", "team_member"]);
+const roleSlugSchema = z.enum(["client_user", "employee", "office_admin"]);
 
 adminRouter.get("/roles", async (_req, res, next) => {
   try {
@@ -58,6 +60,7 @@ adminRouter.post("/users", async (req, res, next) => {
         password: z.string().min(8).max(200),
         name: z.string().min(1).max(120).nullable().optional(),
         roles: z.array(roleSlugSchema).optional(),
+        clientId: z.string().uuid().optional(),
         emailVerified: z.boolean().optional(),
       })
       .parse(req.body);
@@ -68,13 +71,18 @@ adminRouter.post("/users", async (req, res, next) => {
       return;
     }
 
+    const roles = (body.roles as RoleSlug[] | undefined) ?? ["client_user"];
     const user = await createUserWithPassword({
       email: body.email,
       password: body.password,
       name: body.name,
-      roles: (body.roles as RoleSlug[] | undefined) ?? ["user"],
+      roles,
       emailVerified: body.emailVerified,
     });
+
+    if (body.clientId && roles.includes("client_user")) {
+      await setClientUser(body.clientId, user.id);
+    }
 
     const adminUser = (await listUsersAdmin()).find((u) => u.id === user.id);
     res.status(201).json({ user: adminUser ?? user });
@@ -91,6 +99,7 @@ adminRouter.patch("/users/:id", async (req, res, next) => {
         email: z.string().email().max(320).optional(),
         name: z.string().min(1).max(120).nullable().optional(),
         emailVerified: z.boolean().optional(),
+        clientId: z.string().uuid().nullable().optional(),
       })
       .parse(req.body);
 
@@ -109,6 +118,9 @@ adminRouter.patch("/users/:id", async (req, res, next) => {
     }
 
     await updateUserDetails(id, body);
+    if (body.clientId !== undefined) {
+      await setClientUser(body.clientId, id);
+    }
     const adminUser = (await listUsersAdmin()).find((u) => u.id === id);
     res.json({ user: adminUser });
   } catch (err) {
@@ -119,12 +131,7 @@ adminRouter.patch("/users/:id", async (req, res, next) => {
 adminRouter.put("/users/:id/roles", async (req: AuthedRequest, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const body = z
-      .object({
-        roles: z.array(roleSlugSchema).min(1),
-      })
-      .parse(req.body);
-
+    const body = z.object({ roles: z.array(roleSlugSchema).min(1) }).parse(req.body);
     const existing = await findUserById(id);
     if (!existing) {
       res.status(404).json({ error: "User not found" });
@@ -132,14 +139,13 @@ adminRouter.put("/users/:id/roles", async (req: AuthedRequest, res, next) => {
     }
 
     const roles = body.roles as RoleSlug[];
-    // Prevent locking yourself out of super_user
     if (
       req.user!.id === id &&
-      existing.roles.includes("super_user") &&
-      !roles.includes("super_user")
+      existing.roles.includes("office_admin") &&
+      !roles.includes("office_admin")
     ) {
       res.status(400).json({
-        error: "You cannot remove your own Super User role",
+        error: "You cannot remove your own Office Admin role",
       });
       return;
     }
@@ -178,95 +184,140 @@ adminRouter.post("/users/:id/password", async (req, res, next) => {
   }
 });
 
-adminRouter.get("/teams", async (_req, res, next) => {
+adminRouter.get("/clients", async (_req, res, next) => {
   try {
-    const teams = await listTeams();
-    res.json({ teams });
+    const clients = await listClients();
+    const withEmployees = await Promise.all(
+      clients.map(async (client) => ({
+        ...client,
+        employees: await listClientEmployees(client.id),
+      })),
+    );
+    res.json({ clients: withEmployees });
   } catch (err) {
     next(err);
   }
 });
 
-adminRouter.post("/teams", async (req, res, next) => {
+adminRouter.post("/clients", async (req, res, next) => {
   try {
     const body = z
       .object({
-        name: z.string().min(1).max(120),
-        description: z.string().max(500).nullable().optional(),
-        memberIds: z.array(z.string().uuid()).optional(),
+        name: z.string().min(1).max(200),
+        taxId: z.string().max(64).nullable().optional(),
+        employeeIds: z
+          .array(
+            z.object({
+              userId: z.string().uuid(),
+              isPrimary: z.boolean().optional(),
+            }),
+          )
+          .optional(),
       })
       .parse(req.body);
 
-    const team = await createTeam({
-      name: body.name,
-      description: body.description,
+    const client = await createClient({ name: body.name, taxId: body.taxId });
+    if (body.employeeIds?.length) {
+      await setClientEmployees(
+        client.id,
+        body.employeeIds.map((e, index) => ({
+          userId: e.userId,
+          isPrimary: e.isPrimary ?? index === 0,
+        })),
+      );
+    }
+    res.status(201).json({
+      client: {
+        ...client,
+        employees: await listClientEmployees(client.id),
+      },
     });
-    if (body.memberIds?.length) {
-      const updated = await setTeamMembers(team.id, body.memberIds);
-      res.status(201).json({ team: updated });
-      return;
-    }
-    res.status(201).json({ team });
   } catch (err) {
     next(err);
   }
 });
 
-adminRouter.patch("/teams/:id", async (req, res, next) => {
+adminRouter.patch("/clients/:id", async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const body = z
       .object({
-        name: z.string().min(1).max(120).optional(),
-        description: z.string().max(500).nullable().optional(),
+        name: z.string().min(1).max(200).optional(),
+        taxId: z.string().max(64).nullable().optional(),
       })
       .parse(req.body);
-
-    const existing = await getTeam(id);
+    const existing = await getClient(id);
     if (!existing) {
-      res.status(404).json({ error: "Team not found" });
+      res.status(404).json({ error: "Client not found" });
       return;
     }
-
-    const team = await updateTeam(id, body);
-    res.json({ team });
+    const client = await updateClient(id, body);
+    res.json({
+      client: {
+        ...client,
+        employees: await listClientEmployees(client.id),
+      },
+    });
   } catch (err) {
     next(err);
   }
 });
 
-adminRouter.put("/teams/:id/members", async (req, res, next) => {
+adminRouter.put("/clients/:id/employees", async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const body = z
       .object({
-        memberIds: z.array(z.string().uuid()),
+        employees: z.array(
+          z.object({
+            userId: z.string().uuid(),
+            isPrimary: z.boolean().optional(),
+          }),
+        ),
       })
       .parse(req.body);
-
-    const existing = await getTeam(id);
+    const existing = await getClient(id);
     if (!existing) {
-      res.status(404).json({ error: "Team not found" });
+      res.status(404).json({ error: "Client not found" });
       return;
     }
-
-    const team = await setTeamMembers(id, body.memberIds);
-    res.json({ team });
+    await setClientEmployees(
+      id,
+      body.employees.map((e, index) => ({
+        userId: e.userId,
+        isPrimary: e.isPrimary ?? index === 0,
+      })),
+    );
+    res.json({
+      client: {
+        ...existing,
+        employees: await listClientEmployees(id),
+      },
+    });
   } catch (err) {
     next(err);
   }
 });
 
-adminRouter.delete("/teams/:id", async (req: AuthedRequest, res, next) => {
+adminRouter.get("/audit", async (req, res, next) => {
   try {
-    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const existing = await getTeam(id);
-    if (!existing) {
-      res.status(404).json({ error: "Team not found" });
-      return;
-    }
-    await deleteTeam(id);
-    res.status(204).send();
+    const documentId =
+      typeof req.query.documentId === "string" ? req.query.documentId : undefined;
+    const events = await listAuditEvents(documentId);
+    res.json({
+      events: events.map((row) => ({
+        id: row.id,
+        documentId: row.document_id,
+        actorUserId: row.actor_user_id,
+        action: row.action,
+        details:
+          typeof row.details === "string" ? JSON.parse(row.details) : row.details,
+        createdAt:
+          row.created_at instanceof Date
+            ? row.created_at.toISOString()
+            : new Date(row.created_at).toISOString(),
+      })),
+    });
   } catch (err) {
     next(err);
   }

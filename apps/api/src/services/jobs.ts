@@ -3,7 +3,7 @@ import path from "node:path";
 import PgBoss from "pg-boss";
 import { config } from "../config.js";
 import {
-  getDocument,
+  getDocumentById,
   updateDocument,
   updateOcrJob,
 } from "../db/documents.js";
@@ -44,14 +44,14 @@ export async function processOcrJob(data: {
   jobId: string;
   documentId: string;
 }): Promise<void> {
-  const document = await getDocument(data.documentId);
+  const document = await getDocumentById(data.documentId);
   if (!document) {
     throw new Error(`Document ${data.documentId} not found`);
   }
 
   await updateOcrJob(data.jobId, { status: "active", progress: 5 });
   await updateDocument(data.documentId, {
-    status: "processing",
+    extractionStatus: "processing",
     error: null,
   });
 
@@ -79,12 +79,11 @@ export async function processOcrJob(data: {
     const organized = buildOrganizedName(fields, document.originalName);
 
     await updateDocument(data.documentId, {
-      status: "completed",
+      extractionStatus: "completed",
       rawText,
       fields,
       organizedName: organized.organizedName,
       organizedPath: organized.organizedPath,
-      processedAt: new Date().toISOString(),
       error: null,
     });
 
@@ -97,7 +96,7 @@ export async function processOcrJob(data: {
   } catch (err) {
     const message = err instanceof Error ? err.message : "OCR failed";
     await updateDocument(data.documentId, {
-      status: "failed",
+      extractionStatus: "failed",
       error: message,
     });
     await updateOcrJob(data.jobId, {

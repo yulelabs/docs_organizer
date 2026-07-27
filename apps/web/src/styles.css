@@ -303,20 +303,33 @@ a {
   background: rgba(16, 36, 41, 0.08);
 }
 
+.status.processed,
 .status.completed {
   background: rgba(4, 120, 87, 0.14);
   color: var(--ok);
 }
 
+.status.rejected,
 .status.failed {
   background: rgba(180, 35, 24, 0.12);
   color: var(--danger);
 }
 
+.status.in_progress,
 .status.processing,
 .status.queued {
   background: rgba(217, 119, 6, 0.16);
   color: #92400e;
+}
+
+.status.unprocessed {
+  background: rgba(55, 48, 163, 0.12);
+  color: #3730a3;
+}
+
+.status.needs_info {
+  background: rgba(194, 65, 12, 0.14);
+  color: #9a3412;
 }
 
 .detail {

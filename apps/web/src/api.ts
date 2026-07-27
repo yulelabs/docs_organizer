@@ -3,17 +3,26 @@ import type {
   AppLanguage,
   AuthProvidersResponse,
   AuthSessionResponse,
+  ClientAssignment,
+  ClientRecord,
+  DocumentComment,
+  DocumentNote,
   DocumentRecord,
+  DocumentStatus,
+  DocumentType,
   InvoiceFields,
   OAuthProvider,
   OcrJobRecord,
   RoleSlug,
-  TeamRecord,
   UserRecord,
 } from "@docs-organizer/shared";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const TOKEN_KEY = "docs_organizer_token";
+
+export type ClientWithEmployees = ClientRecord & {
+  employees: ClientAssignment[];
+};
 
 export function getStoredToken(): string | null {
   try {
@@ -110,10 +119,15 @@ export const api = {
     return `${API_BASE}/api/auth/oauth/${provider}?${params}`;
   },
 
-  listDocuments(params?: { q?: string; status?: string }) {
+  listDocuments(params?: {
+    q?: string;
+    status?: DocumentStatus | string;
+    documentType?: DocumentType | string;
+  }) {
     const search = new URLSearchParams();
     if (params?.q) search.set("q", params.q);
     if (params?.status) search.set("status", params.status);
+    if (params?.documentType) search.set("documentType", params.documentType);
     const qs = search.toString();
     return request<{ items: DocumentRecord[]; total: number }>(
       `/api/documents${qs ? `?${qs}` : ""}`,
@@ -130,6 +144,7 @@ export const api = {
     fileName: string;
     mimeType: string;
     sizeBytes: number;
+    documentType?: DocumentType;
   }) {
     return request<import("@docs-organizer/shared").CreateUploadResponse>(
       "/api/uploads",
@@ -142,19 +157,20 @@ export const api = {
 
   async uploadFile(
     _documentId: string,
-    upload: { mode: "local" | "r2"; url: string; headers?: Record<string, string> },
+    upload: {
+      mode: "local" | "r2";
+      url: string;
+      headers?: Record<string, string>;
+    },
     file: File,
   ) {
     if (upload.mode === "local") {
       const form = new FormData();
       form.append("file", file);
-      return request<{ document: DocumentRecord }>(
-        upload.url.startsWith("http") ? upload.url : upload.url,
-        {
-          method: "PUT",
-          body: form,
-        },
-      );
+      return request<{ document: DocumentRecord }>(upload.url, {
+        method: "PUT",
+        body: form,
+      });
     }
 
     const res = await fetch(upload.url, {
@@ -187,6 +203,70 @@ export const api = {
     });
   },
 
+  claimDocument(id: string) {
+    return request<{ document: DocumentRecord }>(`/api/documents/${id}/claim`, {
+      method: "POST",
+      body: "{}",
+    });
+  },
+
+  processDocument(id: string) {
+    return request<{ document: DocumentRecord }>(
+      `/api/documents/${id}/process`,
+      {
+        method: "POST",
+        body: "{}",
+      },
+    );
+  },
+
+  rejectDocument(id: string, reason: string) {
+    return request<{ document: DocumentRecord }>(
+      `/api/documents/${id}/reject`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      },
+    );
+  },
+
+  archiveDocument(id: string) {
+    return request<{ document: DocumentRecord }>(
+      `/api/documents/${id}/archive`,
+      {
+        method: "POST",
+        body: "{}",
+      },
+    );
+  },
+
+  listComments(id: string) {
+    return request<{ comments: DocumentComment[] }>(
+      `/api/documents/${id}/comments`,
+    );
+  },
+
+  addComment(id: string, body: string) {
+    return request<{ comment: DocumentComment }>(
+      `/api/documents/${id}/comments`,
+      {
+        method: "POST",
+        body: JSON.stringify({ body }),
+      },
+    );
+  },
+
+  listNotes(id: string) {
+    return request<{ notes: DocumentNote[] }>(`/api/documents/${id}/notes`);
+  },
+
+  addNote(id: string, body: string) {
+    return request<{ note: DocumentNote }>(`/api/documents/${id}/notes`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    });
+  },
+
   getJob(id: string) {
     return request<{
       job: OcrJobRecord;
@@ -201,10 +281,6 @@ export const api = {
     });
   },
 
-  deleteDocument(id: string) {
-    return request<void>(`/api/documents/${id}`, { method: "DELETE" });
-  },
-
   async downloadCsv() {
     const token = getStoredToken();
     const res = await fetch(`${API_BASE}/api/export/csv`, {
@@ -216,7 +292,7 @@ export const api = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "invoices.csv";
+    a.download = "documents.csv";
     a.click();
     URL.revokeObjectURL(url);
   },
@@ -236,6 +312,7 @@ export const api = {
     password: string;
     name?: string;
     roles?: RoleSlug[];
+    clientId?: string;
   }) {
     return request<{ user: AdminUserRecord }>("/api/admin/users", {
       method: "POST",
@@ -245,7 +322,12 @@ export const api = {
 
   adminUpdateUser(
     id: string,
-    input: { email?: string; name?: string | null; emailVerified?: boolean },
+    input: {
+      email?: string;
+      name?: string | null;
+      emailVerified?: boolean;
+      clientId?: string | null;
+    },
   ) {
     return request<{ user: AdminUserRecord }>(`/api/admin/users/${id}`, {
       method: "PATCH",
@@ -267,39 +349,44 @@ export const api = {
     });
   },
 
-  adminListTeams() {
-    return request<{ teams: TeamRecord[] }>("/api/admin/teams");
+  adminListClients() {
+    return request<{ clients: ClientWithEmployees[] }>("/api/admin/clients");
   },
 
-  adminCreateTeam(input: {
+  adminCreateClient(input: {
     name: string;
-    description?: string | null;
-    memberIds?: string[];
+    taxId?: string | null;
+    employeeIds?: { userId: string; isPrimary?: boolean }[];
   }) {
-    return request<{ team: TeamRecord }>("/api/admin/teams", {
+    return request<{ client: ClientWithEmployees }>("/api/admin/clients", {
       method: "POST",
       body: JSON.stringify(input),
     });
   },
 
-  adminUpdateTeam(
+  adminUpdateClient(
     id: string,
-    input: { name?: string; description?: string | null },
+    input: { name?: string; taxId?: string | null },
   ) {
-    return request<{ team: TeamRecord }>(`/api/admin/teams/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    });
+    return request<{ client: ClientWithEmployees }>(
+      `/api/admin/clients/${id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      },
+    );
   },
 
-  adminSetTeamMembers(id: string, memberIds: string[]) {
-    return request<{ team: TeamRecord }>(`/api/admin/teams/${id}/members`, {
-      method: "PUT",
-      body: JSON.stringify({ memberIds }),
-    });
-  },
-
-  adminDeleteTeam(id: string) {
-    return request<void>(`/api/admin/teams/${id}`, { method: "DELETE" });
+  adminSetClientEmployees(
+    id: string,
+    employees: { userId: string; isPrimary?: boolean }[],
+  ) {
+    return request<{ client: ClientWithEmployees }>(
+      `/api/admin/clients/${id}/employees`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ employees }),
+      },
+    );
   },
 };

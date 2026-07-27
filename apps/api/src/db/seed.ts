@@ -29,21 +29,37 @@ export async function seedRolesAndSuperAdmin(): Promise<void> {
 
     await ensureRole(
       client,
-      "user",
-      "User",
-      "Standard account with a private document archive",
+      "client_user",
+      "Client User",
+      "Belongs to one client company; uploads and tracks documents",
     );
     await ensureRole(
       client,
-      "super_user",
-      "Super User",
-      "Can manage users, roles, and teams",
+      "employee",
+      "Accounting Employee",
+      "Processes documents for assigned clients",
     );
     await ensureRole(
       client,
-      "team_member",
-      "Team Member",
-      "Can be assigned to teams",
+      "office_admin",
+      "Office Admin",
+      "Configures clients, employees, fields, and assignments",
+    );
+
+    // Remap legacy roles → office model
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT ur.user_id, new_role.id
+       FROM user_roles ur
+       JOIN roles old_role ON old_role.id = ur.role_id
+       JOIN roles new_role ON new_role.slug = CASE old_role.slug
+         WHEN 'super_user' THEN 'office_admin'
+         WHEN 'team_member' THEN 'employee'
+         WHEN 'user' THEN 'client_user'
+         ELSE NULL
+       END
+       WHERE new_role.id IS NOT NULL
+       ON CONFLICT DO NOTHING`,
     );
 
     const existing = await client.query<{ id: string }>(
@@ -61,28 +77,31 @@ export async function seedRolesAndSuperAdmin(): Promise<void> {
         [SUPER_ADMIN_EMAIL, passwordHash, SUPER_ADMIN_NAME],
       );
       userId = created.rows[0].id;
-      console.log(`Seeded super admin user: ${SUPER_ADMIN_EMAIL}`);
+      console.log(`Seeded office admin user: ${SUPER_ADMIN_EMAIL}`);
     } else {
-      console.log(`Super admin already exists: ${SUPER_ADMIN_EMAIL}`);
+      console.log(`Office admin already exists: ${SUPER_ADMIN_EMAIL}`);
     }
 
-    // Always ensure user + super_user roles (do not reset password on existing account)
     await client.query(
       `INSERT INTO user_roles (user_id, role_id)
-       SELECT $1, r.id FROM roles r WHERE r.slug IN ('user', 'super_user')
+       SELECT $1, r.id FROM roles r WHERE r.slug = 'office_admin'
        ON CONFLICT DO NOTHING`,
       [userId],
     );
 
-    // Backfill default User role for any account missing roles
+    // Ensure every user has at least client_user if they have no office roles
     await client.query(
       `INSERT INTO user_roles (user_id, role_id)
        SELECT u.id, r.id
        FROM users u
        CROSS JOIN roles r
-       WHERE r.slug = 'user'
+       WHERE r.slug = 'client_user'
          AND NOT EXISTS (
-           SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role_id = r.id
+           SELECT 1
+           FROM user_roles ur
+           JOIN roles rr ON rr.id = ur.role_id
+           WHERE ur.user_id = u.id
+             AND rr.slug IN ('client_user', 'employee', 'office_admin')
          )
        ON CONFLICT DO NOTHING`,
     );

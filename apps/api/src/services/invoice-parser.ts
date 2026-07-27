@@ -235,39 +235,51 @@ export function parseInvoiceText(rawText: string): InvoiceFields {
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const fields = emptyInvoiceFields();
-  fields.vendor = extractVendor(lines);
-  fields.invoiceDate = extractDate(text);
-  fields.currency = detectCurrency(text);
-  fields.category = guessCategory(text, fields.vendor);
+  const base = emptyInvoiceFields();
+  const vendor = extractVendor(lines);
+  const invoiceDate = extractDate(text);
+  const currency = detectCurrency(text);
+  const category = guessCategory(text, vendor);
 
-  fields.invoiceNumber = firstMatch(text, [
+  const invoiceNumber = firstMatch(text, [
     /(?:nota\s+de\s+cr[eé]dito|fatura|factura|invoice|recibo|receipt)\s*(?:n[ºo°.]?|no\.?|number|#)?\s*[:.]?\s*((?:NC|FT|FR|FS)[\s\/\-]?[A-Z0-9][A-Z0-9\-\/]*)/i,
     /\b((?:NC|FT|FR|FS)[\s\/\-][A-Z0-9][A-Z0-9\-\/]*)\b/i,
     /(?:fatura|factura|invoice|recibo|receipt)\s*(?:n[ºo°.]?|no\.?|number|#)?\s*[:.]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i,
   ]);
 
-  fields.nif = firstMatch(text, [
+  const nif = firstMatch(text, [
     /(?:nif|nipc|contribuinte|vat|tax\s*id)\s*[:.]?\s*([A-Z]{0,2}\d{8,12})/i,
   ]);
 
-  fields.dueDate = (() => {
+  const dueDate = (() => {
     const dueSection = text.match(
       /(?:vencimento|due\s*date|data\s*limite)[^\n]{0,40}/i,
     );
     return dueSection ? extractDate(dueSection[0]) : null;
   })();
 
-  fields.total = extractTotal(text);
-  fields.tax = extractTax(text);
-  fields.subtotal = extractSubtotal(text);
+  let total = extractTotal(text);
+  const tax = extractTax(text);
+  const subtotal = extractSubtotal(text);
 
   // If total missing but we have subtotal + tax, derive it
-  if (fields.total == null && fields.subtotal != null && fields.tax != null) {
-    fields.total = Number((fields.subtotal + fields.tax).toFixed(2));
+  if (total == null && subtotal != null && tax != null) {
+    total = Number((subtotal + tax).toFixed(2));
   }
 
-  return fields;
+  return {
+    ...base,
+    vendor,
+    invoiceDate,
+    currency,
+    category,
+    invoiceNumber,
+    nif,
+    dueDate,
+    total,
+    tax,
+    subtotal,
+  };
 }
 
 export function buildOrganizedName(

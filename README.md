@@ -1,12 +1,10 @@
 # Docs Organizer
 
-Online invoice and receipt organizer with OCR.
+Client document management for an accounting office.
 
-Drop PDFs or photos, extract text (Portuguese + English), parse vendor / date / totals / IVA, and rename files into a tidy archive path:
+Clients upload invoices, credit notes, and bank statements. The office team claims documents from a queue, runs OCR extraction, collaborates via comments (Needs Info ↔ In Progress), and soft-archives when done. Requirements live in [`.cursor/PROJECT.md`](.cursor/PROJECT.md).
 
-```text
-2024/03/supermarket/2024-03-15_continente_EUR42.90.pdf
-```
+**Roles:** Client User · Accounting Employee · Office Admin
 
 **Live**
 
@@ -16,7 +14,7 @@ Drop PDFs or photos, extract text (Portuguese + English), parse vendor / date / 
 | API + OCR | https://docs-organizer-api-production.up.railway.app |
 | Health | https://docs-organizer-api-production.up.railway.app/api/health |
 
-Authentication: email/password, plus optional Google / Facebook / GitHub OAuth. Documents are scoped per user.
+Authentication: email/password, plus optional Google / Facebook / GitHub OAuth. Documents are scoped by client company and employee assignments.
 
 ---
 

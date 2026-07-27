@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { OAuthProvider } from "../config.js";
 import type { AppLanguage, RoleSlug, UserRecord } from "@docs-organizer/shared";
 import { query } from "./client.js";
+import { getClientIdForUser } from "../repositories/clientRepository.js";
 
 export type { UserRecord };
 
@@ -26,7 +27,19 @@ function mapLanguage(value: string | null | undefined): AppLanguage {
   return value === "en" ? "en" : "pt";
 }
 
-export function mapUser(row: UserRow, roles: RoleSlug[] = []): UserRecord {
+/** Map DB role slugs (including legacy) to the office role model. */
+export function normalizeRoleSlug(slug: string): RoleSlug | null {
+  if (slug === "office_admin" || slug === "super_user") return "office_admin";
+  if (slug === "employee" || slug === "team_member") return "employee";
+  if (slug === "client_user" || slug === "user") return "client_user";
+  return null;
+}
+
+export function mapUser(
+  row: UserRow,
+  roles: RoleSlug[] = [],
+  clientId: string | null = null,
+): UserRecord {
   return {
     id: row.id,
     email: row.email,
@@ -36,6 +49,7 @@ export function mapUser(row: UserRow, roles: RoleSlug[] = []): UserRecord {
     hasPassword: Boolean(row.password_hash),
     roles,
     preferredLanguage: mapLanguage(row.preferred_language),
+    clientId,
     createdAt: toIso(row.created_at),
   };
 }
@@ -60,7 +74,7 @@ export async function verifyPassword(
 }
 
 export async function getUserRoles(userId: string): Promise<RoleSlug[]> {
-  const result = await query<{ slug: RoleSlug }>(
+  const result = await query<{ slug: string }>(
     `SELECT r.slug
      FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id
@@ -68,18 +82,35 @@ export async function getUserRoles(userId: string): Promise<RoleSlug[]> {
      ORDER BY r.slug`,
     [userId],
   );
-  return result.rows.map((row) => row.slug);
+  const roles = new Set<RoleSlug>();
+  for (const row of result.rows) {
+    const normalized = normalizeRoleSlug(row.slug);
+    if (normalized) roles.add(normalized);
+  }
+  return Array.from(roles);
 }
 
 export async function listRoles(): Promise<
   Array<{ slug: RoleSlug; name: string; description: string | null }>
 > {
   const result = await query<{
-    slug: RoleSlug;
+    slug: string;
     name: string;
     description: string | null;
-  }>(`SELECT slug, name, description FROM roles ORDER BY slug`);
-  return result.rows;
+  }>(
+    `SELECT slug, name, description FROM roles
+     WHERE slug IN ('client_user', 'employee', 'office_admin')
+     ORDER BY slug`,
+  );
+  return result.rows
+    .map((row) => {
+      const slug = normalizeRoleSlug(row.slug);
+      if (!slug) return null;
+      return { slug, name: row.name, description: row.description };
+    })
+    .filter((row): row is { slug: RoleSlug; name: string; description: string | null } =>
+      Boolean(row),
+    );
 }
 
 export async function assignRoles(
@@ -87,27 +118,22 @@ export async function assignRoles(
   roles: RoleSlug[],
 ): Promise<void> {
   const unique = Array.from(new Set(roles));
-  if (!unique.includes("user")) unique.push("user");
+  if (unique.length === 0) {
+    unique.push("client_user");
+  }
 
   await query(`DELETE FROM user_roles WHERE user_id = $1`, [userId]);
-  if (unique.length === 0) return;
-
   await query(
     `INSERT INTO user_roles (user_id, role_id)
      SELECT $1, r.id FROM roles r WHERE r.slug = ANY($2::text[])`,
     [userId, unique],
   );
-
-  // Team membership requires team_member role
-  if (!unique.includes("team_member")) {
-    await query(`DELETE FROM team_members WHERE user_id = $1`, [userId]);
-  }
 }
 
 export async function ensureDefaultUserRole(userId: string): Promise<void> {
   await query(
     `INSERT INTO user_roles (user_id, role_id)
-     SELECT $1, r.id FROM roles r WHERE r.slug = 'user'
+     SELECT $1, r.id FROM roles r WHERE r.slug = 'client_user'
      ON CONFLICT DO NOTHING`,
     [userId],
   );
@@ -115,7 +141,10 @@ export async function ensureDefaultUserRole(userId: string): Promise<void> {
 
 async function withRoles(row: UserRow): Promise<UserRecord> {
   const roles = await getUserRoles(row.id);
-  return mapUser(row, roles);
+  const clientId = roles.includes("client_user")
+    ? await getClientIdForUser(row.id)
+    : null;
+  return mapUser(row, roles, clientId);
 }
 
 export async function findUserByEmail(
@@ -156,7 +185,7 @@ export async function createUserWithPassword(input: {
     ],
   );
   const userId = result.rows[0].id;
-  await assignRoles(userId, input.roles ?? ["user"]);
+  await assignRoles(userId, input.roles ?? ["client_user"]);
   return (await findUserById(userId))!;
 }
 
@@ -220,40 +249,55 @@ export async function listUsersAdmin(): Promise<
   Array<
     UserRecord & {
       updatedAt: string;
-      teamIds: string[];
+      assignedClientIds: string[];
     }
   >
 > {
   const users = await query<UserRow>(
     `SELECT * FROM users ORDER BY created_at DESC`,
   );
-  const roles = await query<{ user_id: string; slug: RoleSlug }>(
+  const roles = await query<{ user_id: string; slug: string }>(
     `SELECT ur.user_id, r.slug
      FROM user_roles ur
      JOIN roles r ON r.id = ur.role_id`,
   );
-  const teams = await query<{ user_id: string; team_id: string }>(
-    `SELECT user_id, team_id FROM team_members`,
+  const clientLinks = await query<{ user_id: string; client_id: string }>(
+    `SELECT user_id, client_id FROM client_users
+     UNION ALL
+     SELECT user_id, client_id FROM client_employees`,
   );
 
-  const rolesByUser = new Map<string, RoleSlug[]>();
+  const rolesByUser = new Map<string, Set<RoleSlug>>();
   for (const row of roles.rows) {
-    const list = rolesByUser.get(row.user_id) ?? [];
-    list.push(row.slug);
-    rolesByUser.set(row.user_id, list);
-  }
-  const teamsByUser = new Map<string, string[]>();
-  for (const row of teams.rows) {
-    const list = teamsByUser.get(row.user_id) ?? [];
-    list.push(row.team_id);
-    teamsByUser.set(row.user_id, list);
+    const normalized = normalizeRoleSlug(row.slug);
+    if (!normalized) continue;
+    const set = rolesByUser.get(row.user_id) ?? new Set<RoleSlug>();
+    set.add(normalized);
+    rolesByUser.set(row.user_id, set);
   }
 
-  return users.rows.map((row) => ({
-    ...mapUser(row, rolesByUser.get(row.id) ?? []),
-    updatedAt: toIso(row.updated_at ?? row.created_at),
-    teamIds: teamsByUser.get(row.id) ?? [],
-  }));
+  const clientsByUser = new Map<string, Set<string>>();
+  for (const row of clientLinks.rows) {
+    const set = clientsByUser.get(row.user_id) ?? new Set<string>();
+    set.add(row.client_id);
+    clientsByUser.set(row.user_id, set);
+  }
+
+  const clientOnly = await query<{ user_id: string; client_id: string }>(
+    `SELECT user_id, client_id FROM client_users`,
+  );
+  const primaryClientByUser = new Map(
+    clientOnly.rows.map((row) => [row.user_id, row.client_id]),
+  );
+
+  return users.rows.map((row) => {
+    const roleList = Array.from(rolesByUser.get(row.id) ?? []);
+    return {
+      ...mapUser(row, roleList, primaryClientByUser.get(row.id) ?? null),
+      updatedAt: toIso(row.updated_at ?? row.created_at),
+      assignedClientIds: Array.from(clientsByUser.get(row.id) ?? []),
+    };
+  });
 }
 
 export async function findOrCreateOAuthUser(input: {

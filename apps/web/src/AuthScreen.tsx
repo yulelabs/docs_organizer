@@ -29,8 +29,10 @@ export function AuthScreen(props: {
     api
       .getProviders()
       .then((data) => {
-        setOauth(data.oauth ?? []);
-        warnOAuthIssues(data.warnings);
+        setOauth([...(data.oauth ?? [])]);
+        warnOAuthIssues(
+          data.warnings ? [...data.warnings] : undefined,
+        );
       })
       .catch((err) => {
         setOauth([]);
