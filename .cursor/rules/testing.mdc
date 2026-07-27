@@ -1,0 +1,28 @@
+---
+description: Testing
+alwaysApply: true
+---
+
+Every feature should include tests.
+
+Test:
+
+success
+
+failure
+
+edge cases
+
+empty input
+
+large input
+
+malformed input
+
+Prefer integration tests.
+
+Avoid excessive mocking.
+
+Never remove failing tests.
+
+Fix the implementation.

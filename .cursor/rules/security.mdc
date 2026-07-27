@@ -1,0 +1,44 @@
+---
+description: Security
+alwaysApply: true
+---
+
+Assume every user input is malicious.
+
+Validate:
+
+filenames
+
+mime types
+
+extensions
+
+paths
+
+Never trust browser validation.
+
+Prevent:
+
+path traversal
+
+XSS
+
+command injection
+
+SQL injection
+
+Never log:
+
+tokens
+
+passwords
+
+API keys
+
+PII
+
+Secrets belong only in environment variables.
+
+Never hardcode credentials.
+
+Never commit secrets.

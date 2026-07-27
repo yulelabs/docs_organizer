@@ -1,0 +1,63 @@
+---
+description: AI integration
+alwaysApply: true
+---
+
+AI is never trusted.
+
+Treat every AI response as user input.
+
+Always validate:
+
+- schema
+- types
+- ranges
+- required fields
+
+Never assume OCR succeeds.
+
+Never assume extracted text is correct.
+
+Always allow partial success.
+
+If confidence is low:
+
+Surface that to the user.
+
+Keep prompts deterministic.
+
+Avoid prompt duplication.
+
+Separate:
+
+prompt templates
+
+business logic
+
+AI providers
+
+Never lock architecture to a single provider.
+
+Design so that:
+
+OpenAI
+
+Claude
+
+Gemini
+
+Ollama
+
+can be swapped.
+
+Every AI operation should expose:
+
+status
+
+duration
+
+token usage
+
+cost (if available)
+
+errors
