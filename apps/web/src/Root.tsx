@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { isSuperUser, type UserRecord } from "@docs-organizer/shared";
+import { isOfficeAdmin, type UserRecord } from "@docs-organizer/shared";
 import { api, getStoredToken, setStoredToken } from "./api";
-import { AdminTeamsPage } from "./AdminTeamsPage";
+import { AdminClientsPage } from "./AdminClientsPage";
 import { AdminUsersPage } from "./AdminUsersPage";
 import { App } from "./App";
 import { AuthScreen } from "./AuthScreen";
 import { I18nProvider, useI18n } from "./i18n/I18nProvider";
 
-type AppView = "archive" | "admin-users" | "admin-teams";
+type AppView = "workspace" | "admin-users" | "admin-clients";
 
 function consumeOAuthCallback(): { token: string | null; error: string | null } {
   const url = new URL(window.location.href);
@@ -24,8 +24,8 @@ function consumeOAuthCallback(): { token: string | null; error: string | null } 
 function viewFromHash(): AppView {
   const hash = window.location.hash.replace(/^#/, "");
   if (hash === "/admin/users") return "admin-users";
-  if (hash === "/admin/teams") return "admin-teams";
-  return "archive";
+  if (hash === "/admin/clients" || hash === "/admin/teams") return "admin-clients";
+  return "workspace";
 }
 
 function BootShell() {
@@ -55,8 +55,8 @@ function AuthenticatedApp(props: {
     const hash =
       next === "admin-users"
         ? "#/admin/users"
-        : next === "admin-teams"
-          ? "#/admin/teams"
+        : next === "admin-clients"
+          ? "#/admin/clients"
           : "#/";
     if (window.location.hash !== hash) {
       window.location.hash = hash;
@@ -73,31 +73,31 @@ function AuthenticatedApp(props: {
     }
     setStoredToken(null);
     props.setUser(null);
-    navigate("archive");
+    navigate("workspace");
   }
 
   if (view === "admin-users") {
-    if (!isSuperUser(props.user)) {
-      navigate("archive");
+    if (!isOfficeAdmin(props.user)) {
+      navigate("workspace");
       return null;
     }
     return (
       <AdminUsersPage
         currentUser={props.user}
-        onBack={() => navigate("archive")}
+        onBack={() => navigate("workspace")}
       />
     );
   }
 
-  if (view === "admin-teams") {
-    if (!isSuperUser(props.user)) {
-      navigate("archive");
+  if (view === "admin-clients") {
+    if (!isOfficeAdmin(props.user)) {
+      navigate("workspace");
       return null;
     }
     return (
-      <AdminTeamsPage
+      <AdminClientsPage
         currentUser={props.user}
-        onBack={() => navigate("archive")}
+        onBack={() => navigate("workspace")}
       />
     );
   }
@@ -107,7 +107,7 @@ function AuthenticatedApp(props: {
       user={props.user}
       onLogout={() => void logout()}
       onOpenUsers={() => navigate("admin-users")}
-      onOpenTeams={() => navigate("admin-teams")}
+      onOpenClients={() => navigate("admin-clients")}
     />
   );
 }

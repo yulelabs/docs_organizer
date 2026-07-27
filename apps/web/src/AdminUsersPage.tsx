@@ -4,10 +4,9 @@ import {
   type RoleSlug,
   type UserRecord,
 } from "@docs-organizer/shared";
-import { api } from "./api";
+import { api, type ClientWithEmployees } from "./api";
+import { ALL_ROLES, roleLabelKey } from "./lib/roles";
 import { LanguageSwitcher, useI18n } from "./i18n/I18nProvider";
-
-const ALL_ROLES: RoleSlug[] = ["user", "super_user", "team_member"];
 
 export function AdminUsersPage(props: {
   currentUser: UserRecord;
@@ -15,13 +14,15 @@ export function AdminUsersPage(props: {
 }) {
   const { t } = useI18n();
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
+  const [clients, setClients] = useState<ClientWithEmployees[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createEmail, setCreateEmail] = useState("");
   const [createPassword, setCreatePassword] = useState("");
   const [createName, setCreateName] = useState("");
-  const [createRoles, setCreateRoles] = useState<RoleSlug[]>(["user"]);
+  const [createRoles, setCreateRoles] = useState<RoleSlug[]>(["client_user"]);
+  const [createClientId, setCreateClientId] = useState("");
 
   const selected = useMemo(
     () => users.find((u) => u.id === selectedId) ?? null,
@@ -30,12 +31,17 @@ export function AdminUsersPage(props: {
 
   const [editEmail, setEditEmail] = useState("");
   const [editName, setEditName] = useState("");
-  const [editRoles, setEditRoles] = useState<RoleSlug[]>(["user"]);
+  const [editRoles, setEditRoles] = useState<RoleSlug[]>(["client_user"]);
+  const [editClientId, setEditClientId] = useState("");
   const [resetPassword, setResetPassword] = useState("");
 
   async function refresh() {
-    const data = await api.adminListUsers();
-    setUsers(data.users);
+    const [usersData, clientsData] = await Promise.all([
+      api.adminListUsers(),
+      api.adminListClients(),
+    ]);
+    setUsers(usersData.users);
+    setClients(clientsData.clients);
   }
 
   useEffect(() => {
@@ -48,15 +54,17 @@ export function AdminUsersPage(props: {
     if (!selected) return;
     setEditEmail(selected.email);
     setEditName(selected.name ?? "");
-    setEditRoles(selected.roles.length ? selected.roles : ["user"]);
+    setEditRoles(selected.roles.length ? [...selected.roles] : ["client_user"]);
+    setEditClientId(selected.clientId ?? "");
     setResetPassword("");
   }, [selected]);
 
   function toggleRole(list: RoleSlug[], role: RoleSlug): RoleSlug[] {
-    if (role === "user") return list.includes("user") ? list : [...list, "user"];
-    return list.includes(role)
-      ? list.filter((r) => r !== role)
-      : [...list, role];
+    if (list.includes(role)) {
+      const next = list.filter((r) => r !== role);
+      return next.length ? next : ["client_user"];
+    }
+    return [...list, role];
   }
 
   async function createUser(event: React.FormEvent) {
@@ -69,11 +77,16 @@ export function AdminUsersPage(props: {
         password: createPassword,
         name: createName || undefined,
         roles: createRoles,
+        clientId:
+          createRoles.includes("client_user") && createClientId
+            ? createClientId
+            : undefined,
       });
       setCreateEmail("");
       setCreatePassword("");
       setCreateName("");
-      setCreateRoles(["user"]);
+      setCreateRoles(["client_user"]);
+      setCreateClientId("");
       await refresh();
       setSelectedId(created.user.id);
     } catch (err) {
@@ -92,6 +105,9 @@ export function AdminUsersPage(props: {
       await api.adminUpdateUser(selected.id, {
         email: editEmail,
         name: editName || null,
+        clientId: editRoles.includes("client_user")
+          ? editClientId || null
+          : null,
       });
       await api.adminSetRoles(selected.id, editRoles);
       if (resetPassword.trim()) {
@@ -116,7 +132,7 @@ export function AdminUsersPage(props: {
         <div className="top-actions">
           <LanguageSwitcher className="lang-switcher-compact" />
           <button className="btn btn-secondary" type="button" onClick={props.onBack}>
-            {t("backToArchive")}
+            {t("backToWorkspace")}
           </button>
         </div>
       </header>
@@ -143,7 +159,7 @@ export function AdminUsersPage(props: {
                 <div className="role-chips">
                   {user.roles.map((role) => (
                     <span key={role} className="chip">
-                      {role === "user" ? t("roleUser") : role === "super_user" ? t("roleSuperUser") : t("roleTeamMember")}
+                      {t(roleLabelKey(role))}
                     </span>
                   ))}
                 </div>
@@ -191,15 +207,30 @@ export function AdminUsersPage(props: {
                   <input
                     type="checkbox"
                     checked={createRoles.includes(role)}
-                    disabled={role === "user"}
                     onChange={() =>
                       setCreateRoles((prev) => toggleRole(prev, role))
                     }
                   />
-                  {role === "user" ? t("roleUser") : role === "super_user" ? t("roleSuperUser") : t("roleTeamMember")}
+                  {t(roleLabelKey(role))}
                 </label>
               ))}
             </fieldset>
+            {createRoles.includes("client_user") ? (
+              <label>
+                {t("linkedClient")}
+                <select
+                  value={createClientId}
+                  onChange={(e) => setCreateClientId(e.target.value)}
+                >
+                  <option value="">{t("noClient")}</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <button className="btn" type="submit" disabled={busy}>
               {t("createUser")}
             </button>
@@ -238,19 +269,34 @@ export function AdminUsersPage(props: {
                       type="checkbox"
                       checked={editRoles.includes(role)}
                       disabled={
-                        role === "user" ||
-                        (role === "super_user" &&
-                          selected.id === props.currentUser.id &&
-                          selected.roles.includes("super_user"))
+                        role === "office_admin" &&
+                        selected.id === props.currentUser.id &&
+                        selected.roles.includes("office_admin")
                       }
                       onChange={() =>
                         setEditRoles((prev) => toggleRole(prev, role))
                       }
                     />
-                    {role === "user" ? t("roleUser") : role === "super_user" ? t("roleSuperUser") : t("roleTeamMember")}
+                    {t(roleLabelKey(role))}
                   </label>
                 ))}
               </fieldset>
+              {editRoles.includes("client_user") ? (
+                <label>
+                  {t("linkedClient")}
+                  <select
+                    value={editClientId}
+                    onChange={(e) => setEditClientId(e.target.value)}
+                  >
+                    <option value="">{t("noClient")}</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <label>
                 {t("resetPassword")}
                 <input

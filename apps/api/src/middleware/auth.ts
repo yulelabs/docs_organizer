@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import { isSuperUser, type UserRecord } from "@docs-organizer/shared";
+import { isOfficeAdmin, type UserRecord } from "@docs-organizer/shared";
 import { findUserBySessionToken } from "../db/users.js";
 import { config } from "../config.js";
 
@@ -60,7 +60,7 @@ export function requireAuth(
   next();
 }
 
-export function requireSuperUser(
+export function requireOfficeAdmin(
   req: AuthedRequest,
   res: Response,
   next: NextFunction,
@@ -69,12 +69,15 @@ export function requireSuperUser(
     res.status(401).json({ error: "Authentication required" });
     return;
   }
-  if (!isSuperUser(req.user)) {
-    res.status(403).json({ error: "Super User role required" });
+  if (!isOfficeAdmin(req.user)) {
+    res.status(403).json({ error: "Office Admin role required" });
     return;
   }
   next();
 }
+
+/** @deprecated Use requireOfficeAdmin */
+export const requireSuperUser = requireOfficeAdmin;
 
 export function setSessionCookie(res: Response, token: string, expiresAt: Date) {
   res.cookie(config.cookieName, token, {
