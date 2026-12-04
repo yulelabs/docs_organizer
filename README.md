@@ -446,6 +446,19 @@ SESSION_SECRET=<long-random-string>
 
 ## Run locally
 
+### One command
+
+```bash
+npm run start:local
+# or: ./scripts/start-local.sh
+```
+
+This copies `.env` if missing, starts Postgres (Docker), installs deps when needed, migrates/seeds, then runs API + web. Stop with Ctrl+C (API/web). Halt Postgres with `npm run stop:local`.
+
+- UI: http://localhost:5173  
+- API: http://localhost:3000  
+- Health: http://localhost:3000/api/health  
+
 ### Prerequisites
 
 - Node.js **22+**
@@ -460,20 +473,15 @@ sudo apt-get install -y \
   poppler-utils imagemagick
 ```
 
-### 1. Install
+### Manual steps (optional)
 
 ```bash
-git clone https://github.com/yulelabs/docs_organizer.git
-cd docs_organizer
 cp .env.example .env
 npm install
-```
-
-### 2. Start Postgres
-
-```bash
 docker compose up -d postgres
 npm run db:migrate
+npm run dev:api   # terminal 1
+npm run dev:web   # terminal 2
 ```
 
 Default local URL (already in `.env.example`):
@@ -483,19 +491,6 @@ DATABASE_URL=postgresql://docs:docs@localhost:5432/docs_organizer
 CORS_ORIGIN=http://localhost:5173
 STORAGE_DRIVER=local
 ```
-
-### 3. Run API + UI
-
-In two terminals:
-
-```bash
-npm run dev:api
-npm run dev:web
-```
-
-- UI: http://localhost:5173  
-- API: http://localhost:3000  
-- Health: http://localhost:3000/api/health  
 
 Vite proxies `/api` to the API in development.
 
@@ -653,10 +648,12 @@ Parser is tuned for Portuguese documents (e.g. **Total a pagar**, **Total a Cred
 ## Useful scripts
 
 ```bash
+npm run start:local      # Postgres + migrate + API + web
+npm run stop:local       # Stop local Postgres / leftover PIDs
 npm run dev:api          # API with tsx watch
 npm run dev:web          # Vite UI
 npm run build            # Build all workspaces
-npm run db:migrate       # Apply apps/api/src/db/schema.sql
+npm run db:migrate       # Apply apps/api/src/db/schema.sql (+ seed)
 npm test                 # Parser unit tests
 npm run typecheck
 npm run deploy:provision # scripts/provision-and-deploy.sh

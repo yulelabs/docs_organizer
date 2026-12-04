@@ -11,6 +11,7 @@ tmp/
 data/
 uploads/
 .ocr-tmp/
+.local-dev/
 *.tsbuildinfo
 .wrangler/
 .dev.vars
