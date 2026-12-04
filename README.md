@@ -458,6 +458,7 @@ This copies `.env` if missing, starts Postgres (Docker), installs deps when need
 - UI: http://localhost:5173  
 - API: http://localhost:3000  
 - Health: http://localhost:3000/api/health  
+- Local login: `admin@admin.com` / `admin` (office admin; only seeded against local Postgres)  
 
 ### Prerequisites
 

@@ -123,7 +123,7 @@ export function AuthScreen(props: {
             <input
               type="password"
               required
-              minLength={8}
+              minLength={mode === "register" ? 8 : 1}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
