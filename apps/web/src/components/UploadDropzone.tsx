@@ -1,4 +1,4 @@
-import type { DocumentType } from "@docs-organizer/shared";
+import type { ClientRecord, DocumentType } from "@docs-organizer/shared";
 import { useI18n } from "../i18n/I18nProvider";
 
 type Notice = { id: string; name: string; state: string };
@@ -7,6 +7,10 @@ export function UploadDropzone(props: {
   dragging: boolean;
   documentType: DocumentType;
   notices: Notice[];
+  clients: ClientRecord[];
+  clientId: string;
+  showClientPicker: boolean;
+  onClientId: (value: string) => void;
   onDragging: (value: boolean) => void;
   onDocumentType: (value: DocumentType) => void;
   onFiles: (files: FileList | File[]) => void;
@@ -31,6 +35,26 @@ export function UploadDropzone(props: {
           <option value="credit_note">{t("typeCreditNote")}</option>
           <option value="bank_statement">{t("typeBankStatement")}</option>
         </select>
+        {props.showClientPicker ? (
+          <>
+            <label className="meta" htmlFor="upload-client">
+              {t("uploadClient")}
+            </label>
+            <select
+              id="upload-client"
+              value={props.clientId}
+              onChange={(e) => props.onClientId(e.target.value)}
+              style={{ maxWidth: 220 }}
+            >
+              <option value="">{t("chooseClient")}</option>
+              {props.clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : null}
       </div>
       <div
         className={`dropzone ${props.dragging ? "active" : ""}`}

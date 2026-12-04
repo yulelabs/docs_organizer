@@ -13,6 +13,7 @@ import {
   createUploadForUser,
   getDocumentDetail,
   getJobForUser,
+  listClientsForUser,
   listDocumentsForUser,
   markProcessed,
   rejectDocument,
@@ -27,6 +28,19 @@ import { recordAuditEvent } from "../repositories/auditRepository.js";
 
 function paramId(value: string | string[]): string {
   return Array.isArray(value) ? value[0] : value;
+}
+
+export async function listClients(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const clients = await listClientsForUser(req.user!);
+    res.json({ clients });
+  } catch (err) {
+    next(err);
+  }
 }
 
 export async function createUpload(

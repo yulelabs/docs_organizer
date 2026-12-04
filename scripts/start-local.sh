@@ -123,22 +123,48 @@ if ! compose exec -T postgres pg_isready -U docs -d docs_organizer >/dev/null 2>
   exit 1
 fi
 
-if [[ "$SKIP_INSTALL" -eq 0 ]]; then
-  if [[ ! -d node_modules ]]; then
-    echo "==> npm install"
-    npm install
-  else
-    echo "==> Dependencies already present (use a clean tree + rerun without --skip-install to refresh)"
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+  echo "==> Source: branch $BRANCH @ $(git log -1 --format='%h %s')"
+  if git fetch -q origin "$BRANCH" 2>/dev/null; then
+    BEHIND="$(git rev-list --count "HEAD..origin/$BRANCH" 2>/dev/null || echo 0)"
+    if [[ "$BEHIND" -gt 0 ]]; then
+      echo "    WARNING: $BEHIND commit(s) behind origin/$BRANCH — run 'git pull' to get the latest code."
+    fi
   fi
 fi
+
+# An API container from `docker compose up` runs an old image on :3000 and
+# shadows the dev server.
+if compose ps --status running --services 2>/dev/null | grep -qx api; then
+  echo "==> Stopping Docker 'api' container (it serves a prebuilt image, not your source)"
+  compose stop api
+fi
+
+stop_dev_processes
+
+for port in 3000 5173; do
+  if command -v lsof >/dev/null && lsof -ti "tcp:$port" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "Port $port is already in use by:" >&2
+    lsof -i "tcp:$port" -sTCP:LISTEN >&2 || true
+    echo "Stop that process and rerun." >&2
+    exit 1
+  fi
+done
+
+if [[ "$SKIP_INSTALL" -eq 0 ]]; then
+  echo "==> npm install"
+  npm install
+fi
+
+echo "==> Cleaning previous build output"
+rm -rf packages/shared/dist apps/api/dist apps/web/dist apps/web/node_modules/.vite
 
 echo "==> Building shared package"
 npm run build -w @docs-organizer/shared
 
 echo "==> Migrating + seeding database"
 npm run db:migrate
-
-stop_dev_processes
 
 cleanup() {
   echo ""
@@ -160,6 +186,7 @@ echo "Docs Organizer is starting."
 echo "  UI:     http://localhost:5173"
 echo "  API:    http://localhost:3000"
 echo "  Health: http://localhost:3000/api/health"
+echo "  Login:  admin@admin.com / admin  (local office admin)"
 echo ""
 echo "Press Ctrl+C to stop API and web."
 echo "Postgres keeps running — stop it with: ./scripts/start-local.sh --stop"
