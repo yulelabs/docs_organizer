@@ -21,6 +21,7 @@ apiRouter.get("/health", (_req, res) => {
   res.json({ ok: true, storage: storage.mode() });
 });
 
+apiRouter.get("/clients", requireAuth, documents.listClients);
 apiRouter.post("/uploads", requireAuth, documents.createUpload);
 apiRouter.put(
   "/uploads/:id/content",

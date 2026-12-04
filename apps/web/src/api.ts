@@ -140,11 +140,16 @@ export const api = {
     );
   },
 
+  listClients() {
+    return request<{ clients: ClientRecord[] }>("/api/clients");
+  },
+
   createUpload(input: {
     fileName: string;
     mimeType: string;
     sizeBytes: number;
     documentType?: DocumentType;
+    clientId?: string;
   }) {
     return request<import("@docs-organizer/shared").CreateUploadResponse>(
       "/api/uploads",

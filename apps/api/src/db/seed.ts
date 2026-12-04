@@ -11,6 +11,7 @@ const SUPER_ADMIN_NAME = "Yulelabs Admin";
 export const LOCAL_ADMIN_EMAIL = "admin@admin.com";
 export const LOCAL_ADMIN_PASSWORD = "admin";
 const LOCAL_ADMIN_NAME = "Local Admin";
+const LOCAL_DEMO_CLIENT_NAME = "Cliente Local";
 
 function isLocalDevDatabase(): boolean {
   if (config.nodeEnv === "production") return false;
@@ -38,6 +39,36 @@ async function ensureRole(
   );
 }
 
+async function ensureLocalDemoClient(
+  client: PoolClient,
+  adminUserId: string,
+): Promise<void> {
+  const existing = await client.query<{ id: string }>(
+    `SELECT id FROM clients WHERE lower(name) = lower($1)`,
+    [LOCAL_DEMO_CLIENT_NAME],
+  );
+  let clientId = existing.rows[0]?.id;
+  if (!clientId) {
+    const created = await client.query<{ id: string }>(
+      `INSERT INTO clients (name) VALUES ($1) RETURNING id`,
+      [LOCAL_DEMO_CLIENT_NAME],
+    );
+    clientId = created.rows[0].id;
+    console.log(`Seeded local client: ${LOCAL_DEMO_CLIENT_NAME}`);
+  }
+
+  const hasPrimary = await client.query(
+    `SELECT 1 FROM client_employees WHERE client_id = $1 AND is_primary = TRUE`,
+    [clientId],
+  );
+  await client.query(
+    `INSERT INTO client_employees (client_id, user_id, is_primary)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (client_id, user_id) DO NOTHING`,
+    [clientId, adminUserId, hasPrimary.rowCount === 0],
+  );
+}
+
 async function ensureOfficeAdmin(
   client: PoolClient,
   input: {
@@ -47,7 +78,7 @@ async function ensureOfficeAdmin(
     /** When true, always reset password hash (local convenience account). */
     resetPassword: boolean;
   },
-): Promise<void> {
+): Promise<string> {
   const existing = await client.query<{ id: string }>(
     `SELECT id FROM users WHERE lower(email) = lower($1)`,
     [input.email],
@@ -85,6 +116,7 @@ async function ensureOfficeAdmin(
      ON CONFLICT DO NOTHING`,
     [userId],
   );
+  return userId;
 }
 
 export async function seedRolesAndSuperAdmin(): Promise<void> {
@@ -135,12 +167,13 @@ export async function seedRolesAndSuperAdmin(): Promise<void> {
     });
 
     if (isLocalDevDatabase()) {
-      await ensureOfficeAdmin(client, {
+      const localAdminId = await ensureOfficeAdmin(client, {
         email: LOCAL_ADMIN_EMAIL,
         password: LOCAL_ADMIN_PASSWORD,
         name: LOCAL_ADMIN_NAME,
         resetPassword: true,
       });
+      await ensureLocalDemoClient(client, localAdminId);
       console.log(
         `Local login: ${LOCAL_ADMIN_EMAIL} / ${LOCAL_ADMIN_PASSWORD}`,
       );

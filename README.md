@@ -458,7 +458,10 @@ This copies `.env` if missing, starts Postgres (Docker), installs deps when need
 - UI: http://localhost:5173  
 - API: http://localhost:3000  
 - Health: http://localhost:3000/api/health  
-- Local login: `admin@admin.com` / `admin` (office admin; only seeded against local Postgres)  
+- Local login: `admin@admin.com` / `admin` (office admin; only seeded against local Postgres)
+- A demo client **Cliente Local** is seeded and assigned to that admin, so uploads work immediately.
+
+**Persistence:** documents survive restarts and reboots. Database rows live in the Docker volume `pgdata`; uploaded files live in `data/uploads/` at the repo root. `npm run stop:local` keeps both. Only `docker compose down -v` (or deleting `data/`) wipes them.  
 
 ### Prerequisites
 

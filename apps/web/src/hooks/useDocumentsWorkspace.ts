@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import type {
+  ClientRecord,
   DocumentRecord,
   DocumentStatus,
   DocumentType,
@@ -25,6 +26,8 @@ export function useDocumentsWorkspace() {
   const [notices, setNotices] = useState<UploadNotice[]>([]);
   const [draft, setDraft] = useState<InvoiceFields | null>(null);
   const [documentType, setDocumentType] = useState<DocumentType>("invoice");
+  const [clients, setClients] = useState<ClientRecord[]>([]);
+  const [clientId, setClientId] = useState("");
   const [pending, startTransition] = useTransition();
   const pollRef = useRef<number | null>(null);
 
@@ -51,6 +54,16 @@ export function useDocumentsWorkspace() {
       });
     }
   }
+
+  useEffect(() => {
+    api
+      .listClients()
+      .then((data) => {
+        setClients(data.clients);
+        if (data.clients.length === 1) setClientId(data.clients[0].id);
+      })
+      .catch(() => setClients([]));
+  }, []);
 
   useEffect(() => {
     startTransition(() => {
@@ -127,6 +140,7 @@ export function useDocumentsWorkspace() {
           mimeType: file.type || "application/octet-stream",
           sizeBytes: file.size,
           documentType,
+          clientId: clientId || undefined,
         });
         await api.uploadFile(created.document.id, created.upload, file);
         setNotices((prev) =>
@@ -194,6 +208,9 @@ export function useDocumentsWorkspace() {
     setDraft,
     documentType,
     setDocumentType,
+    clients,
+    clientId,
+    setClientId,
     pending,
     refresh,
     processFiles,

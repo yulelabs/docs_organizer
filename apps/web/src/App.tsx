@@ -1,4 +1,8 @@
-import { isOfficeAdmin, type UserRecord } from "@docs-organizer/shared";
+import {
+  isEmployee,
+  isOfficeAdmin,
+  type UserRecord,
+} from "@docs-organizer/shared";
 import { api } from "./api";
 import { DocumentDetail } from "./components/DocumentDetail";
 import { DocumentList } from "./components/DocumentList";
@@ -85,6 +89,10 @@ export function App(props: {
             dragging={ws.dragging}
             documentType={ws.documentType}
             notices={ws.notices}
+            clients={ws.clients}
+            clientId={ws.clientId}
+            showClientPicker={isEmployee(props.user)}
+            onClientId={ws.setClientId}
             onDragging={ws.setDragging}
             onDocumentType={ws.setDocumentType}
             onFiles={(files) => void ws.processFiles(files)}

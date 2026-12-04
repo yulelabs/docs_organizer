@@ -56,7 +56,8 @@ export const config = {
   cookieName: "docs_organizer_session",
   storageDriver: (process.env.STORAGE_DRIVER ?? "local") as "local" | "r2",
   localStorageDir: path.resolve(
-    process.env.LOCAL_STORAGE_DIR ?? path.join(rootDir, "data/uploads"),
+    rootDir,
+    process.env.LOCAL_STORAGE_DIR ?? "data/uploads",
   ),
   r2: {
     accountId: process.env.R2_ACCOUNT_ID ?? "",
@@ -67,7 +68,8 @@ export const config = {
   },
   ocrLang: process.env.OCR_LANG ?? "por+eng",
   ocrTmpDir: path.resolve(
-    process.env.OCR_TMP_DIR ?? path.join(rootDir, "data/ocr-tmp"),
+    rootDir,
+    process.env.OCR_TMP_DIR ?? "data/ocr-tmp",
   ),
   oauth: {
     google: {

@@ -7,6 +7,7 @@ import {
   type DocumentRecord,
   type DocumentStatus,
   type DocumentType,
+  type ClientRecord,
   type InvoiceFields,
   type UserRecord,
 } from "@docs-organizer/shared";
@@ -23,6 +24,7 @@ import {
 import {
   getPrimaryEmployeeId,
   listAssignedClientIds,
+  listClients,
 } from "../repositories/clientRepository.js";
 import { recordAuditEvent } from "../repositories/auditRepository.js";
 import { enqueueOcrJob } from "./jobs.js";
@@ -80,6 +82,15 @@ async function clientIdsVisibleTo(user: UserRecord): Promise<string[] | "all"> {
   return [];
 }
 
+export async function listClientsForUser(
+  user: UserRecord,
+): Promise<ClientRecord[]> {
+  const scope = await clientIdsVisibleTo(user);
+  const clients = await listClients();
+  if (scope === "all") return clients;
+  return clients.filter((client) => scope.includes(client.id));
+}
+
 export async function canAccessDocument(
   user: UserRecord,
   document: DocumentRecord,
@@ -134,14 +145,23 @@ export async function createUploadForUser(
   assertAllowedUpload(input.mimeType, input.sizeBytes);
 
   let clientId = input.clientId ?? user.clientId;
-  if (isClientUser(user) && !isOfficeAdmin(user)) {
+  if (isClientUser(user) && !isEmployee(user)) {
     if (!user.clientId) {
       throw new Error("Client user is not linked to a client company");
     }
     clientId = user.clientId;
   }
   if (!clientId) {
-    throw new Error("clientId is required");
+    const visible = await listClientsForUser(user);
+    if (visible.length === 1) {
+      clientId = visible[0].id;
+    } else if (visible.length === 0) {
+      throw new Error(
+        "No client company available. Create one in Manage clients first.",
+      );
+    } else {
+      throw new Error("Choose which client this document belongs to");
+    }
   }
 
   if (isEmployee(user) && !isOfficeAdmin(user)) {
